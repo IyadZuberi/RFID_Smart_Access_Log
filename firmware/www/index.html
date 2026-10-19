@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RFID Access Control</title>
+<style>
+:root{--bg:#0d1117;--surf:#161b22;--bdr:#30363d;--txt:#e6edf3;--mut:#8b949e;--green:#3fb950;--red:#f85149;--amber:#d29922;--blue:#58a6ff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:'Segoe UI',system-ui,sans-serif;font-size:14px}
+header{background:var(--surf);border-bottom:1px solid var(--bdr);padding:14px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:18px}
+.sub{font-size:12px;color:var(--mut)}
+.tag{margin-left:auto;font-family:monospace;font-size:13px;color:var(--blue);border:1px solid rgba(88,166,255,.3);background:rgba(88,166,255,.1);padding:3px 10px;border-radius:4px}
+.up{font-size:12px;color:var(--mut)}
+main{padding:20px;max-width:1100px;margin:0 auto}
+.banner{display:none;background:rgba(210,153,34,.12);border:1px solid rgba(210,153,34,.4);color:var(--amber);padding:8px 14px;border-radius:6px;margin-bottom:14px;font-size:13px}
+.stats{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.stat{background:var(--surf);border:1px solid var(--bdr);border-radius:8px;padding:14px 18px;flex:1;min-width:150px}
+.stat .l{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.stat .v{font-size:22px;font-weight:700}
+.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+.box{background:var(--surf);border:1px solid var(--bdr);border-radius:8px;margin-bottom:20px;overflow:hidden}
+.box h2{padding:12px 18px;border-bottom:1px solid var(--bdr);font-size:13px}
+.body{padding:16px 18px}
+.controls{display:flex;gap:12px;flex-wrap:wrap}
+.ctl{background:rgba(255,255,255,.03);border:1px solid var(--bdr);border-radius:8px;padding:14px;flex:1;min-width:200px}
+.ctl h3{font-size:13px;margin-bottom:10px}
+.row{display:flex;gap:8px;margin-bottom:8px}
+.row input{flex:1;background:var(--bg);border:1px solid var(--bdr);color:var(--txt);border-radius:4px;padding:6px 8px;font-size:13px;min-width:0}
+button{padding:8px 14px;border-radius:6px;border:1px solid transparent;cursor:pointer;font-size:13px;font-weight:600;background:var(--surf);color:var(--txt);border-color:var(--bdr)}
+button.primary{background:var(--blue);color:#0d1117}button.ok{background:var(--green);color:#0d1117}
+button.bad{background:#da3633;color:#fff}button.warn{background:var(--amber);color:#0d1117}
+button.sm{padding:4px 8px;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:8px 10px;background:rgba(255,255,255,.03);border-bottom:1px solid var(--bdr);text-align:left}
+td{padding:8px 10px;border-bottom:1px solid rgba(48,54,61,.5)}
+tr:last-child td{border-bottom:0}
+tr.granted{background:rgba(63,185,80,.05)}tr.denied{background:rgba(248,81,73,.05)}
+.mono{font-family:monospace;font-size:12px}
+.badge{font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;font-family:monospace;border:1px solid}
+.badge.green{background:rgba(63,185,80,.15);border-color:rgba(63,185,80,.3)}
+.badge.red{background:rgba(248,81,73,.15);border-color:rgba(248,81,73,.3)}
+.empty{text-align:center;color:var(--mut);padding:20px}
+.scroll{overflow-x:auto}
+#toast{position:fixed;bottom:20px;right:20px;color:#fff;padding:10px 18px;border-radius:6px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.show{opacity:1}
+#login{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center}
+#login .card{background:var(--surf);border:1px solid var(--bdr);border-radius:8px;padding:20px;width:min(320px,90vw)}
+#login p{margin-bottom:10px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>RFID Access Control</h1><div class="sub">Raspberry Pi Pico W &middot; RC522</div></div>
+  <span class="tag" id="ip">-</span><span class="up" id="up"></span>
+</header>
+<main>
+  <div class="banner" id="banner">The clock has not been set (no internet for NTP), so log times are not real.</div>
+  <div class="stats">
+    <div class="stat"><div class="l">Taps logged</div><div class="v" id="s-taps">-</div></div>
+    <div class="stat"><div class="l">Registered cards</div><div class="v" id="s-cards">-</div></div>
+    <div class="stat"><div class="l">Last card</div><div class="v mono" id="s-card" style="font-size:14px">-</div></div>
+    <div class="stat"><div class="l">Last action</div><div class="v" id="s-action">-</div></div>
+  </div>
+
+  <div class="box"><h2>Remote controls</h2><div class="body"><div class="controls">
+    <div class="ctl"><h3>LEDs</h3>
+      <div class="row"><button class="ok" data-led="green,on">Green on</button><button data-led="green,off">Green off</button></div>
+      <div class="row"><button class="bad" data-led="red,on">Red on</button><button data-led="red,off">Red off</button></div>
+      <div class="row"><button data-led="all,off">All off</button></div></div>
+    <div class="ctl"><h3>Buzzer</h3>
+      <div class="row"><button class="primary" data-buzz="granted">Granted tone</button></div>
+      <div class="row"><button class="bad" data-buzz="denied">Denied tone</button></div>
+      <div class="row"><button data-buzz="beep">Single beep</button></div></div>
+    <div class="ctl"><h3>Register a card</h3>
+      <div class="row"><input id="new-uid" placeholder="UID, e.g. A1:B2:C3:D4" maxlength="11" autocomplete="off"></div>
+      <div class="row"><input id="new-name" placeholder="Name" maxlength="24" autocomplete="off"></div>
+      <div class="row"><button class="ok" data-add="whitelist">Add allowed</button><button class="bad" data-add="blacklist">Add blocked</button></div></div>
+    <div class="ctl"><h3>Maintenance</h3>
+      <div class="row"><button class="warn" id="clear">Clear log</button></div>
+      <div class="sub">The page updates itself every 2 seconds.</div></div>
+  </div></div></div>
+
+  <div class="box"><h2 id="log-title">Tap history</h2><div class="scroll"><table>
+    <thead><tr><th>Time</th><th>UID</th><th>Name</th><th>Status</th><th>Result</th></tr></thead><tbody id="log"></tbody></table></div></div>
+
+  <div class="box"><h2>Registered cards</h2><div class="scroll"><table>
+    <thead><tr><th>UID</th><th>Name</th><th>Status</th><th>Actions</th></tr></thead><tbody id="cards"></tbody></table></div></div>
+</main>
+
+<div id="toast"></div>
+<div id="login"><div class="card"><p>This lock needs its access token.</p>
+  <div class="row"><input id="token" type="password" placeholder="Token" autocomplete="off"></div>
+  <div class="row"><button class="primary" id="token-ok">Unlock dashboard</button></div></div></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem("token") || "";
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;     // text, never HTML: card names cannot inject markup
+  if (cls) e.className = cls;
+  return e;
+}
+function toast(msg, ok = true) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.style.background = ok ? "#238636" : "#da3633";
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2200);
+}
+function askToken() { $("login").style.display = "flex"; $("token").focus(); }
+
+async function api(path, body) {
+  try {
+    const r = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {"Content-Type": "application/json", "X-Token": token},
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    if (r.status === 401) { askToken(); return null; }
+    const data = await r.json();
+    if (!data.ok && body !== undefined) toast(data.error || "Request failed", false);
+    return data;
+  } catch (e) {
+    $("ip").textContent = "offline";
+    return null;
+  }
+}
+async function act(path, body, message) {
+  const d = await api(path, body);
+  if (d && d.ok) { toast(message); refresh(); }
+}
+
+function badge(text, cls) { return el("span", text, "badge " + cls); }
+function row(cells, cls) { const tr = el("tr", undefined, cls); cells.forEach(c => tr.appendChild(c)); return tr; }
+function td(content, cls) {
+  const c = el("td", typeof content === "string" ? content : undefined, cls);
+  if (typeof content !== "string") c.appendChild(content);
+  return c;
+}
+function empty(tbody, cols, text) {
+  const c = el("td", text, "empty"); c.colSpan = cols;
+  tbody.replaceChildren(row([c]));
+}
+function small(label, cls, onclick) {
+  const b = el("button", label, "sm " + cls); b.onclick = onclick; return b;
+}
+
+function render(s) {
+  $("ip").textContent = s.ip;
+  $("up").textContent = "up " + s.uptime;
+  $("banner").style.display = s.time_synced ? "none" : "block";
+  $("s-taps").textContent = s.log_count;
+  $("s-cards").textContent = s.cards_count;
+  $("s-card").textContent = s.last_card || "-";
+  const a = $("s-action");
+  a.textContent = s.last_action.toUpperCase();
+  a.className = "v " + (s.last_action === "granted" ? "green" : s.last_action === "denied" ? "red" : "amber");
+  $("log-title").textContent = "Tap history (" + s.log_count + " of the last " + s.max_log + ")";
+
+  const log = $("log");
+  if (!s.log.length) empty(log, 5, "No taps yet. Tap a card to start.");
+  else log.replaceChildren(...s.log.map(e => row([
+    td(e.time), td(e.uid, "mono"), td(e.name), td(e.status),
+    td(badge(e.action.toUpperCase(), e.action === "granted" ? "green" : "red"))], e.action)));
+
+  const cards = $("cards");
+  if (!s.cards.length) empty(cards, 4, "No cards registered.");
+  else cards.replaceChildren(...s.cards.map(c => {
+    const actions = el("span");
+    actions.append(
+      small("Allow", "", () => act("/api/card", {uid: c.uid, status: "whitelist"}, c.uid + " allowed")), " ",
+      small("Block", "bad", () => act("/api/card", {uid: c.uid, status: "blacklist"}, c.uid + " blocked")), " ",
+      small("Remove", "warn", () => { if (confirm("Remove card " + c.uid + "?")) act("/api/card/remove", {uid: c.uid}, c.uid + " removed"); }));
+    return row([td(c.uid, "mono"), td(c.name),
+      td(badge(c.status, c.status === "whitelist" ? "green" : "red")), td(actions)]);
+  }));
+}
+
+async function refresh() {
+  const s = await api("/api/state");
+  if (s && s.ok) render(s);
+}
+
+document.querySelectorAll("[data-led]").forEach(b => b.onclick = () => {
+  const [colour, action] = b.dataset.led.split(",");
+  act("/api/led", {colour, action}, "LED " + colour + " " + action);
+});
+document.querySelectorAll("[data-buzz]").forEach(b => b.onclick = () =>
+  act("/api/buzz", {mode: b.dataset.buzz}, "Buzzer: " + b.dataset.buzz));
+document.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
+  const uid = $("new-uid").value.trim(), name = $("new-name").value.trim();
+  if (!uid || !name) { toast("Enter a UID and a name", false); return; }
+  const d = await api("/api/card", {uid, name, status: b.dataset.add});
+  if (d && d.ok) { toast("Card " + d.uid + " added"); $("new-uid").value = ""; $("new-name").value = ""; refresh(); }
+});
+$("clear").onclick = () => { if (confirm("Clear the tap history?")) act("/api/log/clear", {}, "Log cleared"); };
+$("token-ok").onclick = () => {
+  token = $("token").value; sessionStorage.setItem("token", token);
+  $("login").style.display = "none"; refresh();
+};
+$("token").onkeydown = e => { if (e.key === "Enter") $("token-ok").click(); };
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
