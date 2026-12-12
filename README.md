@@ -1,14 +1,51 @@
-# RFID Smart Access Log and Remote Lock
+<h1 align="center">RFID Smart Access Log and Remote Lock</h1>
 
-[![Tests](https://github.com/IyadZuberi/RFID_Smart_Access_Log/actions/workflows/tests.yml/badge.svg)](https://github.com/IyadZuberi/RFID_Smart_Access_Log/actions/workflows/tests.yml)
+<p align="center">
+  <b>An IoT access-control device on a Raspberry Pi Pico W: card reader, allow/block list, timestamped log and a phone dashboard, all running on the microcontroller.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/IyadZuberi/RFID_Smart_Access_Log/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/IyadZuberi/RFID_Smart_Access_Log/actions/workflows/tests.yml/badge.svg"></a>
+  <img alt="MicroPython" src="https://img.shields.io/badge/MicroPython-Pico%20W-2B2728?logo=micropython&logoColor=white">
+  <img alt="RC522" src="https://img.shields.io/badge/reader-RC522%20RFID-orange">
+  <img alt="No cloud" src="https://img.shields.io/badge/cloud-none-success">
+  <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-green">
+</p>
+
+<p align="center">
+  <img src="docs/images/board_granted.jpg" width="700" alt="Allowed card: green LED lit">
+</p>
+
+---
+
+## Table of contents
+- [Overview](#overview)
+- [Photos](#photos)
+- [What it does](#what-it-does)
+- [Architecture](#how-it-fits-together)
+- [Hardware](#hardware)
+- [Getting started](#getting-started)
+- [Tests](#tests)
+- [Security](#security)
+- [Tech stack](#tech-stack)
+- [Limits](#limits)
+- [Roadmap](#roadmap)
+- [Team](#team)
+- [Licence](#licence)
+
+---
+
+## Overview
 
 An IoT access-control device on a **Raspberry Pi Pico W** (MicroPython). An RC522 reader checks each card against an editable allow/block list, a green LED, a red LED and a buzzer show the result, every tap goes into a timestamped log, and a web dashboard served by the Pico lets you watch the log and control the lock from a phone on the same Wi-Fi network.
+
+An individual Internet of Things project. The whole system runs on the microcontroller, with no cloud service and no web framework: SPI driver, HTTP server, JSON API and dashboard are all on the device.
+
+## Photos
 
 | Allowed card: green LED, rising tone | Blocked card: red LED, alarm tone |
 |---|---|
 | ![Allowed card](docs/images/board_granted.jpg) | ![Blocked card](docs/images/board_denied.jpg) |
-
-Individual project for a Year 4 module on the design of Internet of Things systems. The whole system runs on the microcontroller, with no cloud service and no web framework: SPI driver, HTTP server, JSON API and dashboard are all on the device.
 
 ## What it does
 - **Reads cards** (13.56 MHz, ISO 14443A) over SPI and decides: *allowed*, *blocked* or *unknown*.
@@ -71,7 +108,9 @@ Raspberry Pi Pico WH, RC522 module (3.3 V only), two 5 mm LEDs with 220 Ω resis
 
 With 220 Ω and a 2.0 V LED the current is (3.3 − 2.0) / 220 = 5.9 mA, inside the 16 mA a Pico pin can drive, so no transistor is needed. More in [docs/hardware.md](docs/hardware.md).
 
-## Set it up
+## Getting started
+
+### Set it up
 1. Put MicroPython for the Pico W on the board (the `.uf2` from micropython.org).
 2. Copy `firmware/settings.example.py` to `firmware/settings.py` and enter your Wi-Fi name and password. Set `API_TOKEN` to a long random string (at least 12 characters); the firmware refuses to start without one.
 3. Copy the firmware to the Pico with [mpremote](https://docs.micropython.org/en/latest/reference/mpremote.html) (or Thonny):
@@ -88,7 +127,7 @@ mpremote reset
 
 The Pico has to be on a network where devices can reach each other. Campus Wi-Fi often isolates clients; a phone hotspot or a home router works.
 
-## Without the hardware
+### Without the hardware
 ```
 python tools/dev_server.py --demo        # the dashboard on http://localhost:8080 with example data
 ```
@@ -120,6 +159,31 @@ Traffic is plain HTTP, so the token can be read by anyone who can sniff the Wi-F
 
 ## Limits
 There is no relay: the green LED stands for "door open", and a real lock would need a relay or transistor on a spare pin. Times are UTC and need internet access for NTP (a banner on the dashboard says when the clock is not set). Card UIDs are 4 bytes; UIDs can be copied, so this is a prototype, not a security product.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Board | Raspberry Pi Pico W (RP2040) |
+| Firmware | MicroPython, `uasyncio` (three cooperative tasks, no threads) |
+| Reader | RC522 over SPI, driver written from the NXP datasheet |
+| Web | Hand-written HTTP server, JSON API and one static dashboard page |
+| Time | NTP |
+| Tests and CI | pytest, `mpy-cross`, GitHub Actions |
+
+## Roadmap
+
+- [x] Card reading, allow/block/unknown decisions, LED and buzzer signals
+- [x] Timestamped log and persistent card list
+- [x] Phone dashboard with token-protected API
+- [x] 104 tests, including compiling every file with the real MicroPython compiler
+- [ ] Relay or transistor output so it can drive a real lock
+- [ ] HTTPS or another way to protect the token on the network
+- [ ] Stronger card authentication than copyable UIDs
+
+## Team
+
+Built by [@IyadZuberi](https://github.com/IyadZuberi).
 
 ## Licence
 MIT. See [LICENSE](LICENSE).
